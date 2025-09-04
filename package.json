@@ -1,0 +1,14 @@
+{
+  "name": "football-proxy",
+  "version": "1.0.0",
+  "description": "Proxy server for Football API",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "node-fetch": "^3.3.2"
+  }
+}
