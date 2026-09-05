@@ -1,0 +1,118 @@
+import React, { useMemo, useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons, Feather } from '@expo/vector-icons';
+import { Screen } from '@/components/Screen';
+import { TabBar } from '@/components/TabBar';
+import { Card, Header, IconButton, Segmented, Txt } from '@/components/ui';
+import { useApp } from '@/store/AppStore';
+import { type Spot } from '@/data/mock';
+import { colors } from '@/theme';
+
+type Filter = 'All' | 'Favorites' | 'Recent';
+const GROUP_ORDER: Spot['group'][] = ['Today', 'Yesterday', 'This Week', 'Earlier'];
+
+/** 6. View Spot History */
+export default function HistoryScreen() {
+  const router = useRouter();
+  const { spots, toggleFavorite, deleteSpot } = useApp();
+  const [filter, setFilter] = useState<Filter>('All');
+
+  const sections = useMemo(() => {
+    let list = spots;
+    if (filter === 'Favorites') list = spots.filter((s) => s.isFavorite);
+    if (filter === 'Recent') list = spots.filter((s) => s.group === 'Today' || s.group === 'Yesterday');
+    return GROUP_ORDER.map((g) => ({ title: g, data: list.filter((s) => s.group === g) })).filter((s) => s.data.length > 0);
+  }, [spots, filter]);
+
+  const onMore = (spot: Spot) => {
+    const del = () => deleteSpot(spot.id);
+    if (Platform.OS === 'web') {
+      // eslint-disable-next-line no-alert
+      if (window.confirm(`Delete "${spot.name}" from your history?`)) del();
+      return;
+    }
+    Alert.alert(spot.name, undefined, [
+      { text: 'Edit', onPress: () => router.push({ pathname: '/spot/[id]/edit', params: { id: spot.id } }) },
+      { text: 'Delete', style: 'destructive', onPress: del },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <Screen withTabBar>
+        <Header title="Spot History" onBack={() => router.replace('/(tabs)/home')} style={{ marginHorizontal: -16 }} />
+
+        <View style={{ marginTop: 8, marginBottom: 6 }}>
+          <Segmented<Filter> options={['All', 'Favorites', 'Recent']} value={filter} onChange={setFilter} />
+        </View>
+
+        {sections.length === 0 ? (
+          <View style={styles.empty}>
+            <Ionicons name="time-outline" size={36} color={colors.textMuted} />
+            <Txt size={13} color={colors.textSecondary} center style={{ marginTop: 10 }}>
+              No spots here yet.
+            </Txt>
+          </View>
+        ) : (
+          sections.map((section) => (
+            <View key={section.title} style={{ marginTop: 16 }}>
+              <Txt weight="semibold" size={12} style={{ marginBottom: 10 }}>
+                {section.title}
+              </Txt>
+              {section.data.map((spot) => (
+                <Pressable
+                  key={spot.id}
+                  onPress={() => router.push({ pathname: '/spot/[id]', params: { id: spot.id } })}
+                  style={({ pressed }) => [pressed && { opacity: 0.9 }]}
+                >
+                  <Card style={styles.item}>
+                    <View style={styles.pin}>
+                      <Ionicons name="location-outline" size={18} color={colors.text} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Txt weight="semibold" size={13}>
+                        {spot.name}
+                      </Txt>
+                      <Txt size={11} color={colors.textSecondary} style={{ marginTop: 2 }}>
+                        {spot.addressLine2}
+                      </Txt>
+                      <Txt size={10} color={colors.textMuted} style={{ marginTop: 2 }}>
+                        {spot.timeLabel}
+                      </Txt>
+                    </View>
+                    <IconButton size={32} onPress={() => toggleFavorite(spot.id)}>
+                      <Ionicons
+                        name={spot.isFavorite ? 'star' : 'star-outline'}
+                        size={17}
+                        color={spot.isFavorite ? colors.star : colors.textSecondary}
+                      />
+                    </IconButton>
+                    <IconButton size={32} onPress={() => onMore(spot)} style={{ marginRight: -6 }}>
+                      <Feather name="more-vertical" size={17} color={colors.textSecondary} />
+                    </IconButton>
+                  </Card>
+                </Pressable>
+              ))}
+            </View>
+          ))
+        )}
+        <View style={{ height: 24 }} />
+      </Screen>
+      <TabBar active="history" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  pin: { width: 28, alignItems: 'flex-start' },
+  empty: { alignItems: 'center', paddingVertical: 60 },
+});
