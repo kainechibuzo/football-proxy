@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Screen } from '@/components/Screen';
+import { useApp } from '@/store/AppStore';
 import { Button, Txt } from '@/components/ui';
 import { CarIllustration, FindrLogoMark, PinGlyph, Skyline } from '@/icons/Brand';
 import { colors } from '@/theme';
@@ -9,6 +10,11 @@ import { colors } from '@/theme';
 /** 1. Onboarding / Welcome */
 export default function WelcomeScreen() {
   const router = useRouter();
+  const { completeOnboarding, hasOnboarded } = useApp();
+
+  // Returning users skip Welcome/Onboarding entirely (the flag is persisted in AsyncStorage
+  // and cleared by Sign out).
+  if (hasOnboarded) return <Redirect href="/(tabs)/home" />;
 
   return (
     <Screen scroll={false}>
@@ -41,7 +47,10 @@ export default function WelcomeScreen() {
           title="Explore the App"
           variant="ghost"
           size="md"
-          onPress={() => router.replace('/(tabs)/home')}
+          onPress={() => {
+            completeOnboarding();
+            router.replace('/(tabs)/home');
+          }}
           textStyle={{ fontSize: 13 }}
           style={{ marginTop: 6 }}
         />

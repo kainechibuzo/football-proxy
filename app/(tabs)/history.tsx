@@ -7,10 +7,11 @@ import { TabBar } from '@/components/TabBar';
 import { Card, Header, IconButton, Segmented, Txt } from '@/components/ui';
 import { useApp } from '@/store/AppStore';
 import { type Spot } from '@/data/mock';
+import { groupForSpot, timeLabelForSpot, type SpotGroup } from '@/lib/spotTime';
 import { colors } from '@/theme';
 
 type Filter = 'All' | 'Favorites' | 'Recent';
-const GROUP_ORDER: Spot['group'][] = ['Today', 'Yesterday', 'This Week', 'Earlier'];
+const GROUP_ORDER: SpotGroup[] = ['Today', 'Yesterday', 'This Week', 'Earlier'];
 
 /** 6. View Spot History */
 export default function HistoryScreen() {
@@ -19,10 +20,12 @@ export default function HistoryScreen() {
   const [filter, setFilter] = useState<Filter>('All');
 
   const sections = useMemo(() => {
-    let list = spots;
-    if (filter === 'Favorites') list = spots.filter((s) => s.isFavorite);
-    if (filter === 'Recent') list = spots.filter((s) => s.group === 'Today' || s.group === 'Yesterday');
-    return GROUP_ORDER.map((g) => ({ title: g, data: list.filter((s) => s.group === g) })).filter((s) => s.data.length > 0);
+    const now = new Date();
+    const grouped = spots.map((s) => ({ spot: s, group: groupForSpot(s, now), timeLabel: timeLabelForSpot(s, now) }));
+    let list = grouped;
+    if (filter === 'Favorites') list = grouped.filter((g) => g.spot.isFavorite);
+    if (filter === 'Recent') list = grouped.filter((g) => g.group === 'Today' || g.group === 'Yesterday');
+    return GROUP_ORDER.map((g) => ({ title: g, data: list.filter((x) => x.group === g) })).filter((s) => s.data.length > 0);
   }, [spots, filter]);
 
   const onMore = (spot: Spot) => {
@@ -52,8 +55,13 @@ export default function HistoryScreen() {
           <View style={styles.empty}>
             <Ionicons name="time-outline" size={36} color={colors.textMuted} />
             <Txt size={13} color={colors.textSecondary} center style={{ marginTop: 10 }}>
-              No spots here yet.
+              {filter === 'All' ? 'No spots saved yet.' : filter === 'Favorites' ? 'No favorites yet.' : 'Nothing saved recently.'}
             </Txt>
+            {filter === 'All' ? (
+              <Txt size={12} color={colors.textMuted} center style={{ marginTop: 4 }}>
+                Tap Mark My Spot on Home to save your first one.
+              </Txt>
+            ) : null}
           </View>
         ) : (
           sections.map((section) => (
@@ -61,7 +69,7 @@ export default function HistoryScreen() {
               <Txt weight="semibold" size={12} style={{ marginBottom: 10 }}>
                 {section.title}
               </Txt>
-              {section.data.map((spot) => (
+              {section.data.map(({ spot, timeLabel }) => (
                 <Pressable
                   key={spot.id}
                   onPress={() => router.push({ pathname: '/spot/[id]', params: { id: spot.id } })}
@@ -79,7 +87,7 @@ export default function HistoryScreen() {
                         {spot.addressLine2}
                       </Txt>
                       <Txt size={10} color={colors.textMuted} style={{ marginTop: 2 }}>
-                        {spot.timeLabel}
+                        {timeLabel}
                       </Txt>
                     </View>
                     <IconButton size={32} onPress={() => toggleFavorite(spot.id)}>

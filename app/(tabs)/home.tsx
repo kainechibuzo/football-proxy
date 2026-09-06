@@ -1,11 +1,12 @@
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/components/Screen';
 import { TabBar } from '@/components/TabBar';
 import { Card, IconButton, Txt } from '@/components/ui';
 import { MarkSpotGlyph } from '@/icons/Brand';
+import { LocationError, describeLocationError } from '@/lib/location';
 import { useApp } from '@/store/AppStore';
 import { colors, shadows } from '@/theme';
 
@@ -16,14 +17,47 @@ function greeting() {
   return 'Good evening';
 }
 
+function showLocationError(err: unknown) {
+  const { title, message } = describeLocationError(err);
+  const openSettings = err instanceof LocationError && err.code === 'permission-denied' && !err.canAskAgain && Platform.OS !== 'web';
+  if (Platform.OS === 'web') {
+    // eslint-disable-next-line no-alert
+    window.alert(`${title}\n\n${message}`);
+    return;
+  }
+  Alert.alert(
+    title,
+    message,
+    openSettings
+      ? [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+        ]
+      : [{ text: 'OK' }],
+  );
+}
+
 /** 4. Home / Main */
 export default function HomeScreen() {
   const router = useRouter();
   const { user, markCurrentSpot } = useApp();
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
 
-  const onMark = () => {
-    const spot = markCurrentSpot();
-    router.push({ pathname: '/success', params: { id: spot.id } });
+  const onMark = async () => {
+    if (saving) return;
+    setSaving(true);
+    setStatus('Getting your location…');
+    try {
+      const spot = await markCurrentSpot();
+      setStatus(null);
+      router.push({ pathname: '/success', params: { id: spot.id } });
+    } catch (err) {
+      setStatus(null);
+      showLocationError(err);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -42,16 +76,22 @@ export default function HomeScreen() {
           <View style={styles.ring}>
             <Pressable
               onPress={onMark}
+              disabled={saving}
               accessibilityRole="button"
               accessibilityLabel="Mark My Spot"
-              style={({ pressed }) => [styles.markBtn, pressed && { transform: [{ scale: 0.98 }] }]}
+              accessibilityState={{ busy: saving }}
+              style={({ pressed }) => [styles.markBtn, pressed && !saving && { transform: [{ scale: 0.98 }] }]}
             >
-              <MarkSpotGlyph size={64} />
+              {saving ? (
+                <ActivityIndicator color="#fff" size="large" />
+              ) : (
+                <MarkSpotGlyph size={64} />
+              )}
               <Txt weight="bold" size={19} color="#fff" center style={{ marginTop: 4 }}>
-                Mark My Spot
+                {saving ? 'Saving…' : 'Mark My Spot'}
               </Txt>
               <Txt size={11} color="rgba(255,255,255,0.92)" center style={{ marginTop: 6 }} lineHeight={15}>
-                Tap to save your{'\n'}current location
+                {saving ? (status ?? 'One moment') : 'Tap to save your\ncurrent location'}
               </Txt>
             </Pressable>
           </View>

@@ -2,17 +2,22 @@ import type { ImageSourcePropType } from 'react-native';
 
 export type Spot = {
   id: string;
+  /** User-editable label; defaults to the street address line. */
   name: string;
   addressLine1: string;
   addressLine2: string;
   country: string;
   notes: string;
-  savedAt: string; // ISO string
+  /** ISO timestamp of when the spot was saved. */
+  savedAt: string;
   isFavorite: boolean;
-  /** Section used in Spot History grouping */
-  group: 'Today' | 'Yesterday' | 'This Week' | 'Earlier';
-  /** Preformatted time label as shown in the design */
-  timeLabel: string;
+  /** Real device coordinates captured when the spot was saved. */
+  latitude: number;
+  longitude: number;
+  /** GPS horizontal accuracy in metres at save time (null when unknown). */
+  accuracy: number | null;
+  /** True when reverse geocoding failed and the address is a coordinate label. */
+  approximateAddress?: boolean;
 };
 
 export type User = {
@@ -24,53 +29,14 @@ export type User = {
   stats: { spotsSaved: number; favorites: number; trips: number };
 };
 
-export const mockUser: User = {
+export const defaultUser: User = {
   firstName: 'Aida',
   lastName: 'Khan',
   email: 'aida.khan@example.com',
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   avatar: require('../../assets/images/avatar.png'),
-  stats: { spotsSaved: 12, favorites: 8, trips: 24 },
+  stats: { spotsSaved: 0, favorites: 0, trips: 0 },
 };
-
-export const mockSpots: Spot[] = [
-  {
-    id: 'spot-1',
-    name: '123 Main Street',
-    addressLine1: '123 Main Street',
-    addressLine2: 'San Francisco, CA 94105',
-    country: 'United States',
-    notes: 'Near the entrance, level 2\nbetween columns B and C.',
-    savedAt: new Date().toISOString(),
-    isFavorite: false,
-    group: 'Today',
-    timeLabel: '9:41 AM',
-  },
-  {
-    id: 'spot-2',
-    name: '456 Market Street',
-    addressLine1: '456 Market Street',
-    addressLine2: 'San Francisco, CA 94105',
-    country: 'United States',
-    notes: 'Street parking, meter #4521.',
-    savedAt: new Date(Date.now() - 86400000).toISOString(),
-    isFavorite: true,
-    group: 'Yesterday',
-    timeLabel: 'Yesterday, 6:15 PM',
-  },
-  {
-    id: 'spot-3',
-    name: 'Golden Gate Park',
-    addressLine1: 'Golden Gate Park',
-    addressLine2: 'San Francisco, CA 94121',
-    country: 'United States',
-    notes: 'Lot near the Conservatory of Flowers.',
-    savedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-    isFavorite: false,
-    group: 'This Week',
-    timeLabel: 'May 20, 2024 · 3:30 PM',
-  },
-];
 
 export const referralSources = [
   { id: 'app-store', label: 'App Store', icon: 'apple' },

@@ -25,13 +25,14 @@ function SourceIcon({ id, active }: { id: ReferralSourceId; active: boolean }) {
 /** 3. Quick Onboarding */
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { onboarding, setOnboarding, setUserName } = useApp();
+  const { onboarding, setOnboarding, setUserName, completeOnboarding } = useApp();
   const [firstName, setFirstName] = useState(onboarding.firstName);
   const [source, setSource] = useState<ReferralSourceId>((onboarding.source as ReferralSourceId) ?? 'app-store');
 
   const onNext = () => {
     setOnboarding({ firstName, source });
     setUserName(firstName.trim());
+    completeOnboarding();
     router.replace('/(tabs)/home');
   };
 

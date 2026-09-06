@@ -8,6 +8,8 @@ import * as Clipboard from 'expo-clipboard';
 import { Screen } from '@/components/Screen';
 import { Button, IconButton, Txt } from '@/components/ui';
 import { CarBadge } from '@/icons/Brand';
+import { savedLabelForSpot } from '@/lib/spotTime';
+import { coordinateLabel } from '@/lib/geocode';
 import { useApp } from '@/store/AppStore';
 import { colors } from '@/theme';
 
@@ -56,10 +58,12 @@ export default function SpotDetailsScreen() {
   }
 
   const isCurrent = currentSpot?.id === spot.id;
-  const savedLabel = spot.group === 'Today' ? `Today, ${spot.timeLabel}` : spot.timeLabel;
+  const savedLabel = savedLabelForSpot(spot);
+  const coords = coordinateLabel(spot);
 
   const copyAddress = async () => {
-    await Clipboard.setStringAsync(`${spot.addressLine1}, ${spot.addressLine2}, ${spot.country}`);
+    const parts = [spot.addressLine1, spot.addressLine2, spot.country].filter(Boolean).join(', ');
+    await Clipboard.setStringAsync(spot.approximateAddress ? coords : `${parts} (${coords})`);
   };
 
   const confirmDelete = () => {
@@ -122,11 +126,11 @@ export default function SpotDetailsScreen() {
           <View style={styles.locationRow}>
             <View style={{ flex: 1 }}>
               <Txt size={12} color={colors.textSecondary} lineHeight={18}>
-                {spot.addressLine1}
-                {'\n'}
-                {spot.addressLine2}
-                {'\n'}
-                {spot.country}
+                {[spot.addressLine1, spot.addressLine2, spot.country].filter(Boolean).join('\n')}
+              </Txt>
+              <Txt size={10} color={colors.textMuted} style={{ marginTop: 4 }}>
+                {coords}
+                {spot.accuracy != null ? ` · ±${Math.round(spot.accuracy)} m` : ''}
               </Txt>
             </View>
             <IconButton onPress={copyAddress} accessibilityLabel="Copy address">
@@ -139,8 +143,8 @@ export default function SpotDetailsScreen() {
           <Txt weight="semibold" size={12} style={{ marginBottom: 6 }}>
             Notes
           </Txt>
-          <Txt size={12} color={colors.textSecondary} lineHeight={18}>
-            {spot.notes}
+          <Txt size={12} color={spot.notes ? colors.textSecondary : colors.textMuted} lineHeight={18}>
+            {spot.notes || 'No notes yet — tap the pencil to add level, row or pillar.'}
           </Txt>
         </View>
 

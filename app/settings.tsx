@@ -17,8 +17,8 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { settings, setSettings, signOut } = useApp();
 
-  const onSignOut = () => {
-    signOut();
+  const onSignOut = async () => {
+    await signOut();
     router.dismissAll?.();
     router.replace('/');
   };

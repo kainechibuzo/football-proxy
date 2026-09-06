@@ -12,7 +12,7 @@ import { colors, radii } from '@/theme';
 export default function EditSpotScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { spots, currentSpot, updateSpot, deleteSpot } = useApp();
+  const { spots, currentSpot, updateSpot, deleteSpot, toggleFavorite } = useApp();
   const spot = spots.find((s) => s.id === id) ?? currentSpot ?? spots[0];
 
   const [name, setName] = useState(spot?.name ?? '');
@@ -31,12 +31,13 @@ export default function EditSpotScreen() {
   }
 
   const save = () => {
-    updateSpot(spot.id, { name: name.trim() || spot.name, notes, isFavorite: favorite });
+    updateSpot(spot.id, { name: name.trim() || spot.name, notes });
+    if (favorite !== spot.isFavorite) toggleFavorite(spot.id);
     router.back();
   };
 
   const copyAddress = async () => {
-    await Clipboard.setStringAsync(`${spot.addressLine1}, ${spot.addressLine2}, ${spot.country}`);
+    await Clipboard.setStringAsync([spot.addressLine1, spot.addressLine2, spot.country].filter(Boolean).join(', '));
   };
 
   const confirmDelete = () => {
@@ -78,11 +79,7 @@ export default function EditSpotScreen() {
         <View style={styles.addressBox}>
           <View style={{ flex: 1 }}>
             <Txt size={12} color={colors.textSecondary} lineHeight={18}>
-              {spot.addressLine1}
-              {'\n'}
-              {spot.addressLine2}
-              {'\n'}
-              {spot.country}
+              {[spot.addressLine1, spot.addressLine2, spot.country].filter(Boolean).join('\n')}
             </Txt>
           </View>
           <IconButton size={32} onPress={copyAddress} accessibilityLabel="Copy address">

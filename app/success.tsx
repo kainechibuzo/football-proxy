@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/components/Screen';
 import { Button, Card, Txt } from '@/components/ui';
+import { savedLabelForSpot } from '@/lib/spotTime';
 import { useApp } from '@/store/AppStore';
 import { colors } from '@/theme';
 
@@ -46,7 +47,7 @@ function makeConfetti(n: number, seed = 7): Piece[] {
 export default function SuccessScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { spots, currentSpot } = useApp();
+  const { spots, currentSpot, toggleFavorite } = useApp();
   const spot = spots.find((s) => s.id === id) ?? currentSpot ?? spots[0];
   const pieces = useMemo(() => makeConfetti(56), []);
 
@@ -60,7 +61,7 @@ export default function SuccessScreen() {
     ]).start();
   }, [scale, opacity]);
 
-  const savedLabel = spot ? (spot.group === 'Today' ? `Today, ${spot.timeLabel}` : spot.timeLabel) : '';
+  const savedLabel = spot ? savedLabelForSpot(spot) : '';
 
   return (
     <Screen scroll={false}>
@@ -84,17 +85,19 @@ export default function SuccessScreen() {
 
         <Card style={styles.spotCard}>
           <View style={{ flex: 1 }}>
-            <Txt weight="semibold" size={13}>
-              {spot?.addressLine1 ?? '123 Main Street'}
+            <Txt weight="semibold" size={13} numberOfLines={1}>
+              {spot?.addressLine1 ?? 'Your spot'}
             </Txt>
-            <Txt size={11} color={colors.textSecondary} style={{ marginTop: 3 }}>
-              {spot?.addressLine2 ?? 'San Francisco, CA 94105'}
+            <Txt size={11} color={colors.textSecondary} style={{ marginTop: 3 }} numberOfLines={1}>
+              {spot?.addressLine2 ?? ''}
             </Txt>
             <Txt size={11} color={colors.textMuted} style={{ marginTop: 3 }}>
               {savedLabel}
             </Txt>
           </View>
-          <Ionicons name="star" size={18} color={colors.star} />
+          <Pressable onPress={() => spot && toggleFavorite(spot.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Toggle favorite">
+            <Ionicons name={spot?.isFavorite ? 'star' : 'star-outline'} size={18} color={spot?.isFavorite ? colors.star : colors.textMuted} />
+          </Pressable>
         </Card>
       </View>
 
