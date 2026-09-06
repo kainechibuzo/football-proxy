@@ -118,6 +118,7 @@ function RootStack() {
         <Stack.Screen name="spot/[id]" />
         <Stack.Screen name="spot/[id]/edit" />
         <Stack.Screen name="directions" />
+        <Stack.Screen name="find-parking" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="success" options={{ animation: Platform.OS === 'web' ? 'none' : 'fade' }} />
         <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: Platform.OS === 'web' ? 'none' : 'slide_from_bottom' }} />

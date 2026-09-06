@@ -16,6 +16,13 @@ export type SpotMapProps = {
   user: LatLng | null;
   /** Premium checkpoints between the user and the car, in walking order (user → … → car). */
   waypoints?: LatLng[];
+  /** Extra tappable pins (nearby parking). Rendered above tiles, below the user/car markers. */
+  places?: MapPlace[];
+  /** Id of the highlighted place (bigger, darker pin). */
+  selectedPlaceId?: string | null;
+  onPlacePress?: (place: MapPlace) => void;
+  /** Draw the route line to this coordinate instead of to `spot` (e.g. selected parking). */
+  routeTo?: LatLng | null;
   /** 'solid' for the Map screen, 'dashed' for Directions. */
   routeStyle?: 'solid' | 'dashed';
   /** Extra padding (px) so the fitted region clears floating UI at the bottom. */
@@ -24,6 +31,14 @@ export type SpotMapProps = {
   style?: StyleProp<ViewStyle>;
   /** Called when the map view is ready to receive `recenter()` calls. */
   onReady?: (api: SpotMapApi) => void;
+};
+
+export type MapPlace = LatLng & {
+  id: string;
+  /** Accessibility label / native callout title. */
+  title: string;
+  /** Pin colour class. */
+  tone?: 'free' | 'paid' | 'unknown';
 };
 
 export type SpotMapApi = {

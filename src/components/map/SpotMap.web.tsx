@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Image, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import { CarBadge, PinGlyph } from '@/icons/Brand';
 import { latToTileY, lonToTileX, regionForPoints, zoomForRegion, type LatLng } from '@/lib/geo';
@@ -16,7 +16,20 @@ const TILE = 256;
  * large web-only dependency. For the browser preview a static, auto-fitted tile grid is enough:
  * it shows the real neighbourhood, the real route line and both markers at true positions.
  */
-export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bottomPadding = 0, topPadding = 0, style, onReady }: SpotMapProps) {
+export function SpotMap({
+  spot,
+  user,
+  waypoints = [],
+  places = [],
+  selectedPlaceId = null,
+  onPlacePress,
+  routeTo = null,
+  routeStyle = 'solid',
+  bottomPadding = 0,
+  topPadding = 0,
+  style,
+  onReady,
+}: SpotMapProps) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [nudge, setNudge] = useState(0); // bump to re-run the fit (recenter)
 
@@ -25,7 +38,7 @@ export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bott
     setSize((p) => (p.w === width && p.h === height ? p : { w: width, h: height }));
   }, []);
 
-  const points = useMemo(() => [spot, user, ...waypoints].filter((p): p is LatLng => !!p), [spot, user, waypoints]);
+  const points = useMemo(() => [spot, user, ...waypoints, ...(spot ? [] : places)].filter((p): p is LatLng => !!p), [spot, user, waypoints, places]);
 
   const recenter = useCallback(() => setNudge((n) => n + 1), []);
   useEffect(() => {
@@ -85,7 +98,9 @@ export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bott
   const u = user && view ? project(user) : null;
   const s = spot && view ? project(spot) : null;
   const w = view ? waypoints.map(project) : [];
-  const pathPoints = u && s ? [u, ...w, s].map((p) => `${p.x},${p.y}`).join(' ') : null;
+  const r = routeTo && view ? project(routeTo) : null;
+  const pathPoints = u && r ? `${u.x},${u.y} ${r.x},${r.y}` : u && s ? [u, ...w, s].map((p) => `${p.x},${p.y}`).join(' ') : null;
+  const pls = view ? places.map((pl) => ({ pl, pt: project(pl) })) : [];
 
   return (
     <View style={[styles.wrap, style]} onLayout={onLayout}>
@@ -106,6 +121,27 @@ export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bott
           />
         </Svg>
       ) : null}
+
+      {pls.map(({ pl, pt }) => {
+        const active = pl.id === selectedPlaceId;
+        const size = active ? 30 : 24;
+        return (
+          <Pressable
+            key={pl.id}
+            onPress={() => onPlacePress?.(pl)}
+            accessibilityRole="button"
+            accessibilityLabel={pl.title}
+            style={[styles.placeWrap, { left: pt.x - size / 2, top: pt.y - size - 6, zIndex: active ? 10 : 1 }]}
+          >
+            <View style={[styles.place, { width: size, height: size }, active && styles.placeActive, pl.tone === 'free' && styles.placeFree, pl.tone === 'paid' && styles.placePaid]}>
+              <Txt size={active ? 11 : 10} weight="bold" color="#fff">
+                P
+              </Txt>
+            </View>
+            <View style={[styles.placeTip, pl.tone === 'free' && { borderTopColor: colors.successDark }, pl.tone === 'paid' && { borderTopColor: colors.primary }]} />
+          </Pressable>
+        );
+      })}
 
       {w.map((p, i) => (
         <View key={i} style={[styles.checkpoint, { left: p.x - 11, top: p.y - 11 }]} pointerEvents="none" accessibilityLabel={`Checkpoint ${w.length - i}`}>
@@ -170,6 +206,29 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderWidth: 3,
     borderColor: '#fff',
+  },
+  placeWrap: { position: 'absolute', alignItems: 'center' },
+  place: {
+    borderRadius: 6,
+    backgroundColor: colors.textSecondary,
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  placeFree: { backgroundColor: colors.successDark },
+  placePaid: { backgroundColor: colors.primary },
+  placeActive: { borderRadius: 8, borderColor: colors.accent, borderWidth: 3 },
+  placeTip: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: colors.textSecondary,
+    marginTop: -1,
   },
   checkpoint: {
     position: 'absolute',

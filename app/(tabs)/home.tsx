@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Screen } from '@/components/Screen';
 import { TabBar } from '@/components/TabBar';
 import { Card, IconButton, Txt } from '@/components/ui';
@@ -100,7 +100,24 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <Pressable onPress={() => router.replace('/(tabs)/history')} style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
+        <Pressable onPress={() => router.push('/find-parking')} style={({ pressed }) => [pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel="Find Nearby Parking">
+          <Card style={styles.historyCard}>
+            <View style={[styles.historyIcon, { backgroundColor: colors.primaryLight }]}>
+              <MaterialIcons name="local-parking" size={20} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Txt weight="semibold" size={13}>
+                Find Nearby Parking
+              </Txt>
+              <Txt size={11} color={colors.textSecondary} style={{ marginTop: 3 }}>
+                Lots, garages & street parking around you
+              </Txt>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.textMuted} />
+          </Card>
+        </Pressable>
+        <View style={{ height: 10 }} />
+        <Pressable onPress={() => router.replace('/(tabs)/history')} style={({ pressed }) => [pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel="View Spot History">
           <Card style={styles.historyCard}>
             <View style={styles.historyIcon}>
               <Ionicons name="time-outline" size={20} color={colors.text} />
@@ -113,6 +130,7 @@ export default function HomeScreen() {
                 See all your saved locations
               </Txt>
             </View>
+            <Feather name="chevron-right" size={16} color={colors.textMuted} />
           </Card>
         </Pressable>
         <View style={{ height: 16 }} />

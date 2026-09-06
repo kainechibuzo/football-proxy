@@ -96,6 +96,9 @@ export default function MapScreen() {
           <IconButton size={38} bg="#fff" style={[styles.fab, { marginTop: 10 }]} onPress={() => mapApi.current?.recenter()} accessibilityLabel="Recenter map">
             <MaterialIcons name="navigation" size={18} color={colors.primary} />
           </IconButton>
+          <IconButton size={38} bg="#fff" style={[styles.fab, { marginTop: 10 }]} onPress={() => router.push('/find-parking')} accessibilityLabel="Find nearby parking">
+            <MaterialIcons name="local-parking" size={20} color={colors.primary} />
+          </IconButton>
           {spot ? (
             <IconButton
               size={38}
@@ -156,7 +159,16 @@ export default function MapScreen() {
               onPress={() => router.push({ pathname: '/directions', params: { id: spot.id } })}
             />
           ) : (
-            <Button title="Mark My Spot" onPress={() => router.replace('/(tabs)/home')} />
+            <View style={{ flexDirection: 'row' }}>
+              <Button
+                title="Find Parking"
+                variant="outline"
+                icon={<MaterialIcons name="local-parking" size={18} color={colors.primary} />}
+                onPress={() => router.push('/find-parking')}
+                style={{ flex: 1, marginRight: 8 }}
+              />
+              <Button title="Mark My Spot" onPress={() => router.replace('/(tabs)/home')} style={{ flex: 1 }} />
+            </View>
           )}
         </View>
       </View>

@@ -14,12 +14,33 @@ import { OSM_ATTRIBUTION, OSM_MAX_ZOOM, OSM_TILE_URL, type SpotMapProps } from '
  * needed for the tile overlay path) and draws OpenStreetMap raster tiles on top with
  * `shouldReplaceMapContent`, so the underlying provider's own tiles are never requested.
  */
-export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bottomPadding = 0, topPadding = 0, style, onReady }: SpotMapProps) {
+export function SpotMap({
+  spot,
+  user,
+  waypoints = [],
+  places = [],
+  selectedPlaceId = null,
+  onPlacePress,
+  routeTo = null,
+  routeStyle = 'solid',
+  bottomPadding = 0,
+  topPadding = 0,
+  style,
+  onReady,
+}: SpotMapProps) {
   const mapRef = useRef<MapView>(null);
 
-  const points = useMemo(() => [spot, user, ...waypoints].filter((p): p is NonNullable<typeof p> => !!p), [spot, user, waypoints]);
-  // Polyline order: you → most recent checkpoint → … → car.
-  const path = useMemo(() => (spot && user ? [user, ...waypoints, spot] : []), [spot, user, waypoints]);
+  // Frame: user + car + checkpoints, or user + places when browsing parking.
+  const points = useMemo(
+    () => [spot, user, ...waypoints, ...(spot ? [] : places)].filter((p): p is NonNullable<typeof p> => !!p),
+    [spot, user, waypoints, places],
+  );
+  // Polyline order: you → most recent checkpoint → … → car (or straight to a selected place).
+  const path = useMemo(() => {
+    if (!user) return [];
+    if (routeTo) return [user, routeTo];
+    return spot ? [user, ...waypoints, spot] : [];
+  }, [spot, user, waypoints, routeTo]);
 
   const initialRegion = useMemo<Region>(() => {
     if (points.length === 0) {
@@ -89,6 +110,28 @@ export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bott
           </Marker>
         ) : null}
 
+        {places.map((pl) => {
+          const active = pl.id === selectedPlaceId;
+          return (
+            <Marker
+              key={pl.id}
+              coordinate={pl}
+              anchor={{ x: 0.5, y: 1 }}
+              tracksViewChanges={active}
+              title={pl.title}
+              onPress={() => onPlacePress?.(pl)}
+              zIndex={active ? 10 : 1}
+            >
+              <View style={[styles.place, active && styles.placeActive, pl.tone === 'free' && styles.placeFree, pl.tone === 'paid' && styles.placePaid]}>
+                <Txt size={active ? 11 : 10} weight="bold" color="#fff">
+                  P
+                </Txt>
+              </View>
+              <View style={[styles.placeTip, pl.tone === 'free' && { borderTopColor: colors.successDark }, pl.tone === 'paid' && { borderTopColor: colors.primary }]} />
+            </Marker>
+          );
+        })}
+
         {waypoints.map((w, i) => (
           <Marker key={`${w.latitude},${w.longitude}`} coordinate={w} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} title={`Checkpoint ${waypoints.length - i}`}>
             <View style={styles.checkpoint}>
@@ -139,6 +182,31 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderWidth: 3,
     borderColor: '#fff',
+  },
+  place: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    backgroundColor: colors.textSecondary,
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  placeFree: { backgroundColor: colors.successDark },
+  placePaid: { backgroundColor: colors.primary },
+  placeActive: { width: 30, height: 30, borderRadius: 8, borderColor: colors.accent, borderWidth: 3 },
+  placeTip: {
+    alignSelf: 'center',
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: colors.textSecondary,
+    marginTop: -1,
   },
   checkpoint: {
     width: 22,
