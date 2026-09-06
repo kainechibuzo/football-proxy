@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { Screen } from '@/components/Screen';
 import { Button, Header, Input, Label, Txt } from '@/components/ui';
 import { referralSources, type ReferralSourceId } from '@/data/mock';
-import { useApp } from '@/store/AppStore';
+import { useAuth } from '@/store/AuthStore';
 import { colors, radii } from '@/theme';
 
 function SourceIcon({ id, active }: { id: ReferralSourceId; active: boolean }) {
@@ -24,21 +23,30 @@ function SourceIcon({ id, active }: { id: ReferralSourceId; active: boolean }) {
 
 /** 3. Quick Onboarding */
 export default function OnboardingScreen() {
-  const router = useRouter();
-  const { onboarding, setOnboarding, setUserName, completeOnboarding } = useApp();
-  const [firstName, setFirstName] = useState(onboarding.firstName);
-  const [source, setSource] = useState<ReferralSourceId>((onboarding.source as ReferralSourceId) ?? 'app-store');
+  const { completeOnboarding, displayName, signOut } = useAuth();
+  const [firstName, setFirstName] = useState(displayName.firstName);
+  const [source, setSource] = useState<ReferralSourceId>('app-store');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const onNext = () => {
-    setOnboarding({ firstName, source });
-    setUserName(firstName.trim());
-    completeOnboarding();
-    router.replace('/(tabs)/home');
+  const onNext = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      // Stored on the server profile; the root guards then reveal the app.
+      await completeOnboarding(firstName.trim(), source);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Screen>
-      <Header onBack={() => router.back()} style={{ marginHorizontal: -16 }} />
+      {/* Back here means "use a different account" — there is nowhere else to go while signed in. */}
+      <Header onBack={() => void signOut()} style={{ marginHorizontal: -16 }} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={{ marginTop: 10 }}>
           <Txt weight="bold" size={20}>
@@ -75,8 +83,13 @@ export default function OnboardingScreen() {
           })}
         </View>
 
+        {error ? (
+          <Txt size={12} color={colors.danger} style={{ marginTop: 12 }}>
+            {error}
+          </Txt>
+        ) : null}
         <View style={{ flex: 1 }} />
-        <Button title="Next" onPress={onNext} style={{ marginBottom: 8 }} />
+        <Button title={busy ? 'Saving…' : 'Next'} onPress={onNext} disabled={busy || firstName.trim().length === 0} style={{ marginBottom: 8 }} />
       </KeyboardAvoidingView>
     </Screen>
   );

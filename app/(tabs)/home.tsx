@@ -8,6 +8,7 @@ import { Card, IconButton, Txt } from '@/components/ui';
 import { MarkSpotGlyph } from '@/icons/Brand';
 import { LocationError, describeLocationError } from '@/lib/location';
 import { useApp } from '@/store/AppStore';
+import { useAuth } from '@/store/AuthStore';
 import { colors, shadows } from '@/theme';
 
 function greeting() {
@@ -40,7 +41,8 @@ function showLocationError(err: unknown) {
 /** 4. Home / Main */
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, markCurrentSpot } = useApp();
+  const { markCurrentSpot } = useApp();
+  const { displayName } = useAuth();
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -65,7 +67,8 @@ export default function HomeScreen() {
       <Screen withTabBar scroll={false}>
         <View style={styles.topBar}>
           <Txt weight="semibold" size={16}>
-            {greeting()}, {user.firstName}
+            {greeting()}
+            {displayName.firstName ? `, ${displayName.firstName}` : ''}
           </Txt>
           <IconButton onPress={() => {}} style={{ marginRight: -8 }}>
             <Ionicons name="notifications-outline" size={22} color={colors.text} />

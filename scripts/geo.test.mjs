@@ -86,6 +86,15 @@ assert.ok(Math.abs(invLat(geo.latToTileY(6.455, 17), 17) - 6.455) < 1e-9);
 const z = geo.zoomForRegion(r, 390, 600);
 assert.ok(z >= 14 && z <= 18, `zoom ${z}`);
 
+// --- multi-leg path (checkpoints): via a waypoint is never shorter than direct; degenerate paths are 0 ---
+const mid = { latitude: 37.7930, longitude: -122.3900 }; // off the straight line
+const direct = geo.estimatedPathMeters([ferry, sfTower]);
+assert.equal(direct, geo.estimatedRouteMeters(ferry, sfTower));
+assert.ok(geo.estimatedPathMeters([ferry, mid, sfTower]) > direct, 'via waypoint should be longer');
+assert.equal(geo.estimatedPathMeters([ferry]), 0);
+assert.equal(geo.estimatedPathMeters([]), 0);
+assert.equal(geo.estimatedPathMeters([ferry, ferry, sfTower]), direct, 'zero-length leg adds nothing');
+
 // --- spotTime grouping ---
 const now = new Date('2026-09-06T15:00:00');
 const iso = (x) => new Date(x).toISOString();

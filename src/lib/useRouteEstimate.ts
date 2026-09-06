@@ -5,7 +5,7 @@ import {
   CYCLING_SPEED_MPS,
   DRIVING_SPEED_MPS,
   WALKING_SPEED_MPS,
-  estimatedRouteMeters,
+  estimatedPathMeters,
   formatDistance,
   formatDuration,
   travelSeconds,
@@ -23,8 +23,13 @@ export type RouteEstimate = {
   walkSeconds: number;
 };
 
-export function estimateRoute(from: LatLng, to: LatLng, unit: 'Miles' | 'Kilometers'): RouteEstimate {
-  const meters = estimatedRouteMeters(from, to);
+/** Waypoints between the user and the car, in walking order (most recent checkpoint first). */
+export function routeWaypoints(spot: Pick<Spot, 'checkpoints'> | null | undefined): LatLng[] {
+  return [...(spot?.checkpoints ?? [])].reverse().map((c) => ({ latitude: c.latitude, longitude: c.longitude }));
+}
+
+export function estimateRoute(from: LatLng, to: LatLng, unit: 'Miles' | 'Kilometers', via: LatLng[] = []): RouteEstimate {
+  const meters = estimatedPathMeters([from, ...via, to]);
   const walkSeconds = travelSeconds(meters, WALKING_SPEED_MPS);
   return {
     meters,
@@ -85,10 +90,12 @@ export function useRouteEstimate(spot: Spot | null | undefined, opts: { watch?: 
     };
   }, [opts.watch, setLastFix]);
 
+  const waypoints = useMemo(() => routeWaypoints(spot), [spot]);
+
   const estimate = useMemo<RouteEstimate | null>(() => {
     if (!spot || !fix) return null;
-    return estimateRoute(fix, spot, settings.distanceUnit);
-  }, [spot, fix, settings.distanceUnit]);
+    return estimateRoute(fix, spot, settings.distanceUnit, waypoints);
+  }, [spot, fix, settings.distanceUnit, waypoints]);
 
-  return { fix, estimate, error, loading, unit: settings.distanceUnit };
+  return { fix, estimate, error, loading, unit: settings.distanceUnit, waypoints };
 }

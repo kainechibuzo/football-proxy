@@ -18,8 +18,11 @@
       "bundleIdentifier": "com.findr.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Findr uses your location to save where you parked and guide you back to your car.",
-        "ITSAppUsesNonExemptEncryption": false
-      }
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "Findr uses the camera so you can attach a photo note (level, row, pillar) to a parking spot.",
+        "NSPhotoLibraryUsageDescription": "Findr lets you attach a photo from your library as a note on a parking spot."
+      },
+      "usesAppleSignIn": false
     },
     "android": {
       "package": "com.findr.app",
@@ -32,7 +35,11 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION"
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "com.android.vending.BILLING"
       ]
     },
     "web": {
@@ -43,12 +50,31 @@
     "plugins": [
       "expo-router",
       "expo-font",
+      "expo-secure-store",
+      "expo-web-browser",
       [
         "expo-location",
         {
           "locationWhenInUsePermission": "Findr uses your location to save where you parked and guide you back to your car.",
           "isAndroidBackgroundLocationEnabled": false,
           "isIosBackgroundLocationEnabled": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Findr lets you attach a photo from your library as a note on a parking spot.",
+          "cameraPermission": "Findr uses the camera so you can attach a photo note (level, row, pillar) to a parking spot.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#1565C0",
+          "defaultChannel": "parking-reminders",
+          "enableBackgroundRemoteNotifications": false
         }
       ]
     ],

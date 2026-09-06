@@ -6,7 +6,8 @@ import { Screen } from '@/components/Screen';
 import { TabBar } from '@/components/TabBar';
 import { Card, Header, IconButton, Segmented, Txt } from '@/components/ui';
 import { useApp } from '@/store/AppStore';
-import { type Spot } from '@/data/mock';
+import { useAuth } from '@/store/AuthStore';
+import { FREE_HISTORY_LIMIT, type Spot } from '@/data/mock';
 import { groupForSpot, timeLabelForSpot, type SpotGroup } from '@/lib/spotTime';
 import { colors } from '@/theme';
 
@@ -19,14 +20,20 @@ export default function HistoryScreen() {
   const { spots, toggleFavorite, deleteSpot } = useApp();
   const [filter, setFilter] = useState<Filter>('All');
 
+  const { isPremium } = useAuth();
+  // Free tier: the most recent spots are always available (the core loop is never gated);
+  // older history is a premium feature.
+  const visibleSpots = isPremium ? spots : spots.slice(0, FREE_HISTORY_LIMIT);
+  const hiddenCount = spots.length - visibleSpots.length;
+
   const sections = useMemo(() => {
     const now = new Date();
-    const grouped = spots.map((s) => ({ spot: s, group: groupForSpot(s, now), timeLabel: timeLabelForSpot(s, now) }));
+    const grouped = visibleSpots.map((s) => ({ spot: s, group: groupForSpot(s, now), timeLabel: timeLabelForSpot(s, now) }));
     let list = grouped;
     if (filter === 'Favorites') list = grouped.filter((g) => g.spot.isFavorite);
     if (filter === 'Recent') list = grouped.filter((g) => g.group === 'Today' || g.group === 'Yesterday');
     return GROUP_ORDER.map((g) => ({ title: g, data: list.filter((x) => x.group === g) })).filter((s) => s.data.length > 0);
-  }, [spots, filter]);
+  }, [visibleSpots, filter]);
 
   const onMore = (spot: Spot) => {
     const del = () => deleteSpot(spot.id);
@@ -106,6 +113,24 @@ export default function HistoryScreen() {
             </View>
           ))
         )}
+        {hiddenCount > 0 ? (
+          <Pressable onPress={() => router.push('/paywall')} style={({ pressed }) => [pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel="Unlock extended history">
+            <Card style={styles.upsell}>
+              <View style={styles.upsellIcon}>
+                <Ionicons name="lock-closed" size={15} color={colors.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt weight="semibold" size={12}>
+                  {hiddenCount} older spot{hiddenCount === 1 ? '' : 's'} in your history
+                </Txt>
+                <Txt size={11} color={colors.textSecondary} style={{ marginTop: 2 }}>
+                  Free keeps your last {FREE_HISTORY_LIMIT}. Unlock Findr Pro to see everything.
+                </Txt>
+              </View>
+              <Feather name="chevron-right" size={16} color={colors.textMuted} />
+            </Card>
+          </Pressable>
+        ) : null}
         <View style={{ height: 24 }} />
       </Screen>
       <TabBar active="history" />
@@ -114,6 +139,16 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
+  upsell: { flexDirection: 'row', alignItems: 'center', marginTop: 16, paddingVertical: 12 },
+  upsellIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
   item: {
     flexDirection: 'row',
     alignItems: 'center',

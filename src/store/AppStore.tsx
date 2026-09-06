@@ -1,32 +1,32 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { defaultUser, type PlanId, type Spot, type User } from '@/data/mock';
+import { MAX_CHECKPOINTS, defaultStats, type Checkpoint, type Spot, type Stats } from '@/data/mock';
 import { getCurrentFix, type Fix } from '@/lib/location';
 import { reverseGeocode } from '@/lib/geocode';
-import { KEYS, clearAll, readJSON, writeJSON } from '@/lib/storage';
+import { deleteSpotPhoto, pickSpotPhoto, type PhotoSource } from '@/lib/photos';
+import { cancelReminder, ensureNotificationPermission, scheduleMeterReminder } from '@/lib/notifications';
+import { KEYS, readJSON, writeJSON } from '@/lib/storage';
+
+/**
+ * Device-local app state: spots, settings, counters.
+ * Identity, onboarding and premium entitlement live in AuthStore (server-backed).
+ */
 
 export type Settings = {
   distanceUnit: 'Miles' | 'Kilometers';
   mapType: 'Standard' | 'Satellite' | 'Hybrid';
   saveFavorites: boolean;
   autoDetectLocation: boolean;
+  /** Minutes before the meter expires to fire the reminder. */
+  reminderLeadMinutes: number;
 };
-
-export type Onboarding = { firstName: string; source: string | null };
-
-type PersistedUser = Pick<User, 'firstName' | 'lastName' | 'email' | 'stats'>;
 
 type AppState = {
   /** False until AsyncStorage has been read; the root layout waits on this. */
   hydrated: boolean;
-  /** True once the user has completed (or skipped) Welcome → Onboarding. */
-  hasOnboarded: boolean;
-  user: User;
   spots: Spot[];
   currentSpot: Spot | null;
   settings: Settings;
-  isPro: boolean;
-  selectedPlan: PlanId;
-  onboarding: Onboarding;
+  stats: Stats;
   /** Latest device position, refreshed by Mark My Spot and the Map screen. */
   lastFix: Fix | null;
 };
@@ -38,13 +38,22 @@ type AppActions = {
   deleteSpot: (id: string) => void;
   toggleFavorite: (id: string) => void;
   setSettings: (patch: Partial<Settings>) => void;
-  setOnboarding: (patch: Partial<Onboarding>) => void;
-  setUserName: (firstName: string) => void;
-  completeOnboarding: () => void;
-  setSelectedPlan: (plan: PlanId) => void;
-  upgradeToPro: () => void;
   setLastFix: (fix: Fix | null) => void;
-  signOut: () => Promise<void>;
+  /** Premium: attach / replace the photo note. Throws PhotoError. */
+  attachPhoto: (id: string, source: PhotoSource) => Promise<void>;
+  removePhoto: (id: string) => Promise<void>;
+  /** Premium: schedule a meter reminder. Resolves false when notifications are not permitted. */
+  setReminder: (id: string, expiresAt: Date) => Promise<boolean>;
+  clearReminder: (id: string) => Promise<void>;
+  /**
+   * Premium: drop a checkpoint at the current GPS position on the way away from the car.
+   * Throws LocationError; returns null when the spot already has MAX_CHECKPOINTS.
+   */
+  addCheckpoint: (id: string, name?: string) => Promise<Checkpoint | null>;
+  removeCheckpoint: (id: string, checkpointId: string) => void;
+  clearCheckpoints: (id: string) => void;
+  /** Forget everything on this device (called by AuthStore.signOut after storage is cleared). */
+  resetLocal: () => void;
 };
 
 const AppContext = createContext<(AppState & AppActions) | null>(null);
@@ -54,18 +63,15 @@ const defaultSettings: Settings = {
   mapType: 'Standard',
   saveFavorites: true,
   autoDetectLocation: true,
+  reminderLeadMinutes: 10,
 };
 
 const initialState: AppState = {
   hydrated: false,
-  hasOnboarded: false,
-  user: defaultUser,
   spots: [],
   currentSpot: null,
   settings: defaultSettings,
-  isPro: false,
-  selectedPlan: 'yearly',
-  onboarding: { firstName: '', source: 'app-store' },
+  stats: defaultStats,
   lastFix: null,
 };
 
@@ -99,19 +105,12 @@ function isSettings(v: unknown): v is Settings {
   );
 }
 
-function isPersistedUser(v: unknown): v is PersistedUser {
+function isStats(v: unknown): v is Stats {
   if (!v || typeof v !== 'object') return false;
-  const u = v as Record<string, unknown>;
-  return typeof u.firstName === 'string' && typeof u.email === 'string' && !!u.stats && typeof u.stats === 'object';
+  const s = v as Record<string, unknown>;
+  return typeof s.spotsSaved === 'number' && typeof s.favorites === 'number' && typeof s.trips === 'number';
 }
 
-function isOnboarding(v: unknown): v is Onboarding {
-  if (!v || typeof v !== 'object') return false;
-  const o = v as Record<string, unknown>;
-  return typeof o.firstName === 'string' && (o.source === null || typeof o.source === 'string');
-}
-
-const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isStringOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 
 /* ------------------------------------------------------------------ */
@@ -120,35 +119,29 @@ const isStringOrNull = (v: unknown): v is string | null => v === null || typeof 
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(initialState);
-  const hydratedRef = useRef(false);
-  /** Incremented on sign-out so persistence effects skip the reset render (storage stays empty). */
+  /** Set during resetLocal() so persistence effects skip the reset render (storage stays empty). */
   const skipPersistOnce = useRef(false);
 
   // ---- Hydrate from AsyncStorage once on launch ----
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [spots, settings, user, onboarding, hasOnboarded, currentSpotId] = await Promise.all([
+      const [spots, settings, stats, currentSpotId] = await Promise.all([
         readJSON<Spot[]>(KEYS.spots, [], isSpotArray),
         readJSON<Settings>(KEYS.settings, defaultSettings, isSettings),
-        readJSON<PersistedUser | null>(KEYS.user, null, (v): v is PersistedUser | null => v === null || isPersistedUser(v)),
-        readJSON<Onboarding>(KEYS.onboarding, initialState.onboarding, isOnboarding),
-        readJSON<boolean>(KEYS.hasOnboarded, false, isBool),
+        readJSON<Stats>(KEYS.stats, defaultStats, isStats),
         readJSON<string | null>(KEYS.currentSpotId, null, isStringOrNull),
       ]);
       if (cancelled) return;
       const sorted = [...spots].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
       const currentSpot = sorted.find((s) => s.id === currentSpotId) ?? sorted[0] ?? null;
-      hydratedRef.current = true;
       setState((s) => ({
         ...s,
         hydrated: true,
-        hasOnboarded,
         spots: sorted,
         currentSpot,
-        settings,
-        onboarding,
-        user: user ? { ...defaultUser, ...user, stats: { ...defaultUser.stats, ...user.stats } } : defaultUser,
+        settings: { ...defaultSettings, ...settings },
+        stats,
       }));
     })();
     return () => {
@@ -157,7 +150,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // ---- Persist slices whenever they change (after hydration) ----
-  // Each effect is keyed on one slice so a change to e.g. settings does not rewrite spots.
   const canPersist = state.hydrated && !skipPersistOnce.current;
 
   useEffect(() => {
@@ -177,21 +169,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!canPersist) return;
-    const { firstName, lastName, email, stats } = state.user;
-    void writeJSON(KEYS.user, { firstName, lastName, email, stats } satisfies PersistedUser);
-  }, [canPersist, state.user]);
+    void writeJSON(KEYS.stats, state.stats);
+  }, [canPersist, state.stats]);
 
-  useEffect(() => {
-    if (!canPersist) return;
-    void writeJSON(KEYS.onboarding, state.onboarding);
-  }, [canPersist, state.onboarding]);
-
-  useEffect(() => {
-    if (!canPersist) return;
-    void writeJSON(KEYS.hasOnboarded, state.hasOnboarded);
-  }, [canPersist, state.hasOnboarded]);
-
-  // Re-arm persistence after the sign-out reset render has been committed.
   useEffect(() => {
     if (skipPersistOnce.current) skipPersistOnce.current = false;
   });
@@ -203,11 +183,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const markCurrentSpot = useCallback(async (): Promise<Spot> => {
-    // 1. Real device position (throws LocationError if denied / unavailable).
     const fix = await getCurrentFix();
     setState((s) => ({ ...s, lastFix: fix }));
-
-    // 2. Reverse geocode — never throws, falls back to a coordinate label.
     const address = await reverseGeocode(fix);
 
     const now = new Date();
@@ -224,16 +201,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       longitude: fix.longitude,
       accuracy: fix.accuracy,
       approximateAddress: address.approximate,
+      photoUri: null,
+      reminder: null,
+      checkpoints: [],
     };
 
     setState((s) => ({
       ...s,
       currentSpot: spot,
       spots: [spot, ...s.spots],
-      user: {
-        ...s.user,
-        stats: { ...s.user.stats, spotsSaved: s.user.stats.spotsSaved + 1 },
-      },
+      stats: { ...s.stats, spotsSaved: s.stats.spotsSaved + 1 },
     }));
     return spot;
   }, []);
@@ -248,6 +225,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteSpot = useCallback((id: string) => {
     setState((s) => {
+      const target = s.spots.find((sp) => sp.id === id);
+      if (target?.reminder) void cancelReminder(target.reminder.notificationId);
+      if (target?.photoUri) void deleteSpotPhoto(target.photoUri);
       const spots = s.spots.filter((sp) => sp.id !== id);
       const currentSpot = s.currentSpot && s.currentSpot.id === id ? (spots[0] ?? null) : s.currentSpot;
       return { ...s, spots, currentSpot };
@@ -263,10 +243,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...s,
         spots: s.spots.map((sp) => (sp.id === id ? { ...sp, isFavorite: nowFav } : sp)),
         currentSpot: s.currentSpot && s.currentSpot.id === id ? { ...s.currentSpot, isFavorite: nowFav } : s.currentSpot,
-        user: {
-          ...s.user,
-          stats: { ...s.user.stats, favorites: Math.max(0, s.user.stats.favorites + (nowFav ? 1 : -1)) },
-        },
+        stats: { ...s.stats, favorites: Math.max(0, s.stats.favorites + (nowFav ? 1 : -1)) },
       };
     });
   }, []);
@@ -275,32 +252,88 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   }, []);
 
-  const setOnboarding = useCallback((patch: Partial<Onboarding>) => {
-    setState((s) => ({ ...s, onboarding: { ...s.onboarding, ...patch } }));
-  }, []);
+  const attachPhoto = useCallback(
+    async (id: string, source: PhotoSource) => {
+      const uri = await pickSpotPhoto(source, id);
+      const previous = state.spots.find((sp) => sp.id === id)?.photoUri;
+      updateSpot(id, { photoUri: uri });
+      if (previous && previous !== uri) void deleteSpotPhoto(previous);
+    },
+    [state.spots, updateSpot],
+  );
 
-  const setUserName = useCallback((firstName: string) => {
-    setState((s) => ({ ...s, user: { ...s.user, firstName: firstName || s.user.firstName } }));
-  }, []);
+  const removePhoto = useCallback(
+    async (id: string) => {
+      const previous = state.spots.find((sp) => sp.id === id)?.photoUri;
+      updateSpot(id, { photoUri: null });
+      await deleteSpotPhoto(previous);
+    },
+    [state.spots, updateSpot],
+  );
 
-  const completeOnboarding = useCallback(() => {
-    setState((s) => ({ ...s, hasOnboarded: true }));
-  }, []);
+  const setReminder = useCallback(
+    async (id: string, expiresAt: Date) => {
+      const spot = state.spots.find((sp) => sp.id === id);
+      if (!spot) return false;
+      const ok = await ensureNotificationPermission();
+      if (!ok) return false;
+      if (spot.reminder) await cancelReminder(spot.reminder.notificationId);
+      const reminder = await scheduleMeterReminder({
+        spotId: id,
+        spotName: spot.name,
+        expiresAt,
+        leadMinutes: state.settings.reminderLeadMinutes,
+      });
+      updateSpot(id, { reminder });
+      return true;
+    },
+    [state.spots, state.settings.reminderLeadMinutes, updateSpot],
+  );
 
-  const setSelectedPlan = useCallback((plan: PlanId) => {
-    setState((s) => ({ ...s, selectedPlan: plan }));
-  }, []);
+  const clearReminder = useCallback(
+    async (id: string) => {
+      const spot = state.spots.find((sp) => sp.id === id);
+      if (spot?.reminder) await cancelReminder(spot.reminder.notificationId);
+      updateSpot(id, { reminder: null });
+    },
+    [state.spots, updateSpot],
+  );
 
-  const upgradeToPro = useCallback(() => {
-    setState((s) => ({ ...s, isPro: true }));
-  }, []);
+  const addCheckpoint = useCallback(
+    async (id: string, name?: string) => {
+      const spot = state.spots.find((sp) => sp.id === id);
+      if (!spot) return null;
+      const existing = spot.checkpoints ?? [];
+      if (existing.length >= MAX_CHECKPOINTS) return null;
+      const fix = await getCurrentFix({ timeoutMs: 15000 });
+      setState((s) => ({ ...s, lastFix: fix }));
+      const checkpoint: Checkpoint = {
+        id: `cp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: name?.trim() || `Checkpoint ${existing.length + 1}`,
+        latitude: fix.latitude,
+        longitude: fix.longitude,
+        createdAt: new Date().toISOString(),
+      };
+      updateSpot(id, { checkpoints: [...existing, checkpoint] });
+      return checkpoint;
+    },
+    [state.spots, updateSpot],
+  );
 
-  const signOut = useCallback(async () => {
-    // Suppress the persistence effects for the reset render, otherwise they would immediately
-    // re-write default values and the next launch would look like a returning user's.
+  const removeCheckpoint = useCallback(
+    (id: string, checkpointId: string) => {
+      const spot = state.spots.find((sp) => sp.id === id);
+      if (!spot) return;
+      updateSpot(id, { checkpoints: (spot.checkpoints ?? []).filter((c) => c.id !== checkpointId) });
+    },
+    [state.spots, updateSpot],
+  );
+
+  const clearCheckpoints = useCallback((id: string) => updateSpot(id, { checkpoints: [] }), [updateSpot]);
+
+  const resetLocal = useCallback(() => {
     skipPersistOnce.current = true;
     setState({ ...initialState, hydrated: true });
-    await clearAll();
   }, []);
 
   const value = useMemo(
@@ -311,13 +344,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteSpot,
       toggleFavorite,
       setSettings,
-      setOnboarding,
-      setUserName,
-      completeOnboarding,
-      setSelectedPlan,
-      upgradeToPro,
       setLastFix,
-      signOut,
+      attachPhoto,
+      removePhoto,
+      setReminder,
+      clearReminder,
+      addCheckpoint,
+      removeCheckpoint,
+      clearCheckpoints,
+      resetLocal,
     }),
     [
       state,
@@ -326,13 +361,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteSpot,
       toggleFavorite,
       setSettings,
-      setOnboarding,
-      setUserName,
-      completeOnboarding,
-      setSelectedPlan,
-      upgradeToPro,
       setLastFix,
-      signOut,
+      attachPhoto,
+      removePhoto,
+      setReminder,
+      clearReminder,
+      addCheckpoint,
+      removeCheckpoint,
+      clearCheckpoints,
+      resetLocal,
     ],
   );
 

@@ -39,6 +39,16 @@ export function estimatedRouteMeters(a: LatLng, b: LatLng): number {
   return haversineMeters(a, b) * STREET_DETOUR_FACTOR;
 }
 
+/**
+ * Estimated on-street length of a multi-leg path (user → checkpoints → car). Each leg gets the
+ * detour factor; an empty or single-point path is 0.
+ */
+export function estimatedPathMeters(points: LatLng[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += estimatedRouteMeters(points[i - 1], points[i]);
+  return total;
+}
+
 /** Seconds needed to cover `meters` at `speedMps`. */
 export function travelSeconds(meters: number, speedMps: number): number {
   return meters / speedMps;

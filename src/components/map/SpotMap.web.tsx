@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Line } from 'react-native-svg';
+import Svg, { Polyline } from 'react-native-svg';
 import { CarBadge, PinGlyph } from '@/icons/Brand';
 import { latToTileY, lonToTileX, regionForPoints, zoomForRegion, type LatLng } from '@/lib/geo';
 import { colors } from '@/theme';
@@ -16,7 +16,7 @@ const TILE = 256;
  * large web-only dependency. For the browser preview a static, auto-fitted tile grid is enough:
  * it shows the real neighbourhood, the real route line and both markers at true positions.
  */
-export function SpotMap({ spot, user, routeStyle = 'solid', bottomPadding = 0, topPadding = 0, style, onReady }: SpotMapProps) {
+export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bottomPadding = 0, topPadding = 0, style, onReady }: SpotMapProps) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [nudge, setNudge] = useState(0); // bump to re-run the fit (recenter)
 
@@ -25,7 +25,7 @@ export function SpotMap({ spot, user, routeStyle = 'solid', bottomPadding = 0, t
     setSize((p) => (p.w === width && p.h === height ? p : { w: width, h: height }));
   }, []);
 
-  const points = useMemo(() => [spot, user].filter((p): p is LatLng => !!p), [spot, user]);
+  const points = useMemo(() => [spot, user, ...waypoints].filter((p): p is LatLng => !!p), [spot, user, waypoints]);
 
   const recenter = useCallback(() => setNudge((n) => n + 1), []);
   useEffect(() => {
@@ -84,6 +84,8 @@ export function SpotMap({ spot, user, routeStyle = 'solid', bottomPadding = 0, t
 
   const u = user && view ? project(user) : null;
   const s = spot && view ? project(spot) : null;
+  const w = view ? waypoints.map(project) : [];
+  const pathPoints = u && s ? [u, ...w, s].map((p) => `${p.x},${p.y}`).join(' ') : null;
 
   return (
     <View style={[styles.wrap, style]} onLayout={onLayout}>
@@ -91,20 +93,27 @@ export function SpotMap({ spot, user, routeStyle = 'solid', bottomPadding = 0, t
         <Image key={t.key} source={{ uri: t.uri }} style={[styles.tile, { left: t.left, top: t.top }]} accessibilityIgnoresInvertColors />
       ))}
 
-      {u && s ? (
+      {pathPoints ? (
         <Svg style={StyleSheet.absoluteFill} width={size.w} height={size.h} pointerEvents="none">
-          <Line
-            x1={u.x}
-            y1={u.y}
-            x2={s.x}
-            y2={s.y}
+          <Polyline
+            points={pathPoints}
+            fill="none"
             stroke={colors.primary}
             strokeWidth={routeStyle === 'dashed' ? 4 : 5}
             strokeLinecap="round"
+            strokeLinejoin="round"
             strokeDasharray={routeStyle === 'dashed' ? '10 8' : undefined}
           />
         </Svg>
       ) : null}
+
+      {w.map((p, i) => (
+        <View key={i} style={[styles.checkpoint, { left: p.x - 11, top: p.y - 11 }]} pointerEvents="none" accessibilityLabel={`Checkpoint ${w.length - i}`}>
+          <Txt size={10} weight="bold" color="#fff">
+            {w.length - i}
+          </Txt>
+        </View>
+      ))}
 
       {u ? (
         <View style={[styles.userHalo, { left: u.x - 18, top: u.y - 18 }]} pointerEvents="none">
@@ -161,6 +170,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderWidth: 3,
     borderColor: '#fff',
+  },
+  checkpoint: {
+    position: 'absolute',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.accent,
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   carMarker: { position: 'absolute', alignItems: 'center' },
   carStem: {

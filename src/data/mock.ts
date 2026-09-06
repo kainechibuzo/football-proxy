@@ -1,5 +1,3 @@
-import type { ImageSourcePropType } from 'react-native';
-
 export type Spot = {
   id: string;
   /** User-editable label; defaults to the street address line. */
@@ -18,25 +16,30 @@ export type Spot = {
   accuracy: number | null;
   /** True when reverse geocoding failed and the address is a coordinate label. */
   approximateAddress?: boolean;
+  /** Premium: local file URI of an attached photo note. */
+  photoUri?: string | null;
+  /** Premium: scheduled meter reminder (local notification). */
+  reminder?: { notificationId: string; fireAt: string; expiresAt: string } | null;
+  /**
+   * Premium: waypoints dropped while walking away from the car (garage exit, elevator, mall
+   * entrance…), in the order they were created. Directions retrace them in reverse.
+   */
+  checkpoints?: Checkpoint[];
 };
 
-export type User = {
-  firstName: string;
-  lastName: string;
-  email: string;
-  /** Bundled image (require) or remote URI */
-  avatar: ImageSourcePropType;
-  stats: { spotsSaved: number; favorites: number; trips: number };
+export type Checkpoint = {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  createdAt: string;
 };
 
-export const defaultUser: User = {
-  firstName: 'Aida',
-  lastName: 'Khan',
-  email: 'aida.khan@example.com',
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  avatar: require('../../assets/images/avatar.png'),
-  stats: { spotsSaved: 0, favorites: 0, trips: 0 },
-};
+/** Upper bound for premium accounts — keeps the map legible and storage tiny. */
+export const MAX_CHECKPOINTS = 10;
+
+export type Stats = { spotsSaved: number; favorites: number; trips: number };
+export const defaultStats: Stats = { spotsSaved: 0, favorites: 0, trips: 0 };
 
 export const referralSources = [
   { id: 'app-store', label: 'App Store', icon: 'apple' },
@@ -50,31 +53,13 @@ export type ReferralSourceId = (typeof referralSources)[number]['id'];
 export const distanceUnits = ['Miles', 'Kilometers'] as const;
 export const mapTypes = ['Standard', 'Satellite', 'Hybrid'] as const;
 
-export type PlanId = 'monthly' | 'yearly' | 'lifetime';
-
-export const plans: {
-  id: PlanId;
-  title: string;
-  price: string;
-  period: string;
-  note?: string;
-  badge?: string;
-}[] = [
-  { id: 'monthly', title: 'Monthly', price: '$2.99', period: '/ month', note: 'Billed monthly' },
-  {
-    id: 'yearly',
-    title: 'Yearly',
-    price: '$19.99',
-    period: '/ year',
-    note: 'Only $1.67 / month',
-    badge: 'Save 44%',
-  },
-  { id: 'lifetime', title: 'Lifetime', price: '$49.99', period: 'one-time', note: 'Pay once, own forever' },
-];
+/** Free tier limits. The core loop (mark → view → navigate) is never gated. */
+export const FREE_HISTORY_LIMIT = 5;
+export const FREE_CHECKPOINT_LIMIT = 0;
 
 export const proFeatures = [
-  { icon: 'infinite', title: 'Unlimited spot history', body: 'Keep every spot you have ever saved.' },
-  { icon: 'star', title: 'Unlimited favorites', body: 'Save all your go-to parking places.' },
-  { icon: 'photo', title: 'Photo notes', body: 'Attach photos of your level, row and pillar.' },
+  { icon: 'photo', title: 'Photo notes', body: 'Attach a photo of your level, row or pillar.' },
   { icon: 'bell', title: 'Meter reminders', body: 'Get notified before your parking expires.' },
+  { icon: 'infinite', title: 'Extended spot history', body: `Keep every spot, not just the last ${FREE_HISTORY_LIMIT}.` },
+  { icon: 'pins', title: 'Route checkpoints', body: 'Drop extra pins (entrance, stairwell) on the way to your car.' },
 ] as const;

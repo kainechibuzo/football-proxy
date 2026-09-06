@@ -36,7 +36,7 @@ export default function DirectionsScreen() {
   const { spots, currentSpot } = useApp();
   const spot = spots.find((s) => s.id === id) ?? currentSpot ?? spots[0] ?? null;
   const { setLight } = useWebStatusBar();
-  const { fix, estimate, error, loading } = useRouteEstimate(spot, { watch: true });
+  const { fix, estimate, error, loading, waypoints } = useRouteEstimate(spot, { watch: true });
 
   useFocusEffect(
     React.useCallback(() => {
@@ -112,6 +112,7 @@ export default function DirectionsScreen() {
         <SpotMap
           spot={spot ? { latitude: spot.latitude, longitude: spot.longitude } : null}
           user={fix}
+          waypoints={waypoints}
           routeStyle="dashed"
           bottomPadding={SHEET_HEIGHT}
           style={StyleSheet.absoluteFill}
@@ -134,7 +135,11 @@ export default function DirectionsScreen() {
             </Txt>
           )}
           <Txt size={12} color={colors.textSecondary} style={{ marginTop: 2, marginBottom: 14 }} numberOfLines={1}>
-            {estimate ? `Walking estimate to ${spot?.name ?? 'your spot'}` : spot ? `To ${spot.name}` : 'Save a spot to get directions'}
+            {estimate
+              ? `Walking estimate to ${spot?.name ?? 'your spot'}${waypoints.length > 0 ? ` via ${waypoints.length} checkpoint${waypoints.length === 1 ? '' : 's'}` : ''}`
+              : spot
+                ? `To ${spot.name}`
+                : 'Save a spot to get directions'}
           </Txt>
           <Button
             title="Start"

@@ -14,6 +14,8 @@ export type SpotMapProps = {
   spot: LatLng | null;
   /** Current device position (null until we get a fix). */
   user: LatLng | null;
+  /** Premium checkpoints between the user and the car, in walking order (user → … → car). */
+  waypoints?: LatLng[];
   /** 'solid' for the Map screen, 'dashed' for Directions. */
   routeStyle?: 'solid' | 'dashed';
   /** Extra padding (px) so the fitted region clears floating UI at the bottom. */

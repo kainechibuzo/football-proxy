@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen } from '@/components/Screen';
 import { Card, Header, Row, Toggle, Txt } from '@/components/ui';
 import { distanceUnits, mapTypes } from '@/data/mock';
 import { useApp } from '@/store/AppStore';
+import { useAuth } from '@/store/AuthStore';
 import { colors } from '@/theme';
+
+const reminderLeads = [5, 10, 15, 30];
+const nextLead = (current: number) => reminderLeads[(reminderLeads.indexOf(current) + 1) % reminderLeads.length];
 
 function cycle<T extends readonly string[]>(list: T, current: T[number]): T[number] {
   const i = list.indexOf(current);
@@ -15,13 +19,20 @@ function cycle<T extends readonly string[]>(list: T, current: T[number]): T[numb
 /** 11. Settings */
 export default function SettingsScreen() {
   const router = useRouter();
-  const { settings, setSettings, signOut } = useApp();
+  const { settings, setSettings, resetLocal } = useApp();
+  const { signOut, identity, premiumSource, trialDaysLeft } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
 
   const onSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    // AuthStore wipes AsyncStorage + ends the Supabase/RevenueCat sessions; AppStore forgets
+    // its in-memory copy. The root route guards then drop us back on Welcome.
+    resetLocal();
     await signOut();
-    router.dismissAll?.();
-    router.replace('/');
   };
+
+  const planLabel = premiumSource === 'subscription' ? 'Findr Pro' : premiumSource === 'trial' ? `Trial · ${trialDaysLeft}d left` : 'Free';
 
   return (
     <Screen>
@@ -34,9 +45,11 @@ export default function SettingsScreen() {
         <Row label="Distance Unit" value={settings.distanceUnit} onPress={() => setSettings({ distanceUnit: cycle(distanceUnits, settings.distanceUnit) })} />
         <Row label="Default Map Type" value={settings.mapType} onPress={() => setSettings({ mapType: cycle(mapTypes, settings.mapType) })} />
         <Row label="Save Favorites" right={<Toggle value={settings.saveFavorites} onValueChange={(v) => setSettings({ saveFavorites: v })} />} />
+        <Row label="Auto Detect Location" right={<Toggle value={settings.autoDetectLocation} onValueChange={(v) => setSettings({ autoDetectLocation: v })} />} />
         <Row
-          label="Auto Detect Location"
-          right={<Toggle value={settings.autoDetectLocation} onValueChange={(v) => setSettings({ autoDetectLocation: v })} />}
+          label="Meter Reminder"
+          value={`${settings.reminderLeadMinutes} min before`}
+          onPress={() => setSettings({ reminderLeadMinutes: nextLead(settings.reminderLeadMinutes) })}
           last
         />
       </Card>
@@ -45,8 +58,9 @@ export default function SettingsScreen() {
         Account
       </Txt>
       <Card padded={false}>
-        <Row label="Change Password" onPress={() => {}} />
-        <Row label="Sign out" danger onPress={onSignOut} right={null} last />
+        <Row label="Signed in as" value={identity || '—'} />
+        <Row label="Plan" value={planLabel} onPress={premiumSource === 'subscription' ? undefined : () => router.push('/paywall')} />
+        <Row label={signingOut ? 'Signing out…' : 'Sign out'} danger onPress={onSignOut} right={null} last />
       </Card>
 
       <View style={{ flex: 1 }} />

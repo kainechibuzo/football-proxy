@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { G, Path, Rect } from 'react-native-svg';
 import * as Clipboard from 'expo-clipboard';
 import { Screen } from '@/components/Screen';
+import { PremiumSpotTools } from '@/components/PremiumSpotTools';
 import { Button, IconButton, Txt } from '@/components/ui';
 import { CarBadge } from '@/icons/Brand';
 import { savedLabelForSpot } from '@/lib/spotTime';
@@ -147,6 +148,8 @@ export default function SpotDetailsScreen() {
             {spot.notes || 'No notes yet — tap the pencil to add level, row or pillar.'}
           </Txt>
         </View>
+
+        <PremiumSpotTools spot={spot} />
 
         <View style={{ height: 26 }} />
         <Button title="Get Directions" onPress={() => router.push({ pathname: '/directions', params: { id: spot.id } })} />

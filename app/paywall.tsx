@@ -1,22 +1,33 @@
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons, Feather } from '@expo/vector-icons';
+import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/Screen';
 import { Button, IconButton, Txt } from '@/components/ui';
 import { FindrLogoMark } from '@/icons/Brand';
-import { plans, proFeatures, type PlanId } from '@/data/mock';
-import { useApp } from '@/store/AppStore';
+import { proFeatures } from '@/data/mock';
+import { TRIAL_DAYS } from '@/lib/env';
+import { loadPlans, placeholderPlans, purchase, purchasesAvailable, restore, type Plan, type PlanId } from '@/lib/purchases';
+import { useAuth } from '@/store/AuthStore';
 import { colors, radii, shadows } from '@/theme';
+
+function notify(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    // eslint-disable-next-line no-alert
+    window.alert(`${title}\n\n${message}`);
+    return;
+  }
+  Alert.alert(title, message);
+}
 
 function FeatureIcon({ name }: { name: (typeof proFeatures)[number]['icon'] }) {
   const c = colors.primary;
   switch (name) {
     case 'infinite':
       return <Ionicons name="infinite" size={18} color={c} />;
-    case 'star':
-      return <Ionicons name="star" size={16} color={c} />;
+    case 'pins':
+      return <MaterialCommunityIcons name="map-marker-multiple" size={17} color={c} />;
     case 'photo':
       return <Feather name="camera" size={16} color={c} />;
     default:
@@ -28,18 +39,100 @@ function FeatureIcon({ name }: { name: (typeof proFeatures)[number]['icon'] }) {
 export default function PaywallScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { selectedPlan, setSelectedPlan, upgradeToPro } = useApp();
+  const { premiumSource, trialUsed, trialDaysLeft, startTrial, applyCustomerInfo, configured } = useAuth();
 
-  const plan = plans.find((p) => p.id === selectedPlan) ?? plans[1];
-  const cta = plan.id === 'lifetime' ? `Get Lifetime Access · ${plan.price}` : 'Start 7‑Day Free Trial';
-  const subline =
-    plan.id === 'lifetime'
-      ? 'One-time payment. No subscription.'
-      : `Then ${plan.price}${plan.period}. Cancel anytime.`;
+  const [plans, setPlans] = useState<Plan[]>(placeholderPlans);
+  const [live, setLive] = useState(false);
+  const [loadingPlans, setLoadingPlans] = useState(true);
+  const [selectedPlan, setSelectedPlan] = useState<PlanId>('yearly');
+  const [busy, setBusy] = useState<null | 'trial' | 'purchase' | 'restore'>(null);
 
-  const onContinue = () => {
-    upgradeToPro();
-    router.back();
+  useEffect(() => {
+    let cancelled = false;
+    loadPlans().then(({ plans: p, live: l }) => {
+      if (cancelled) return;
+      setPlans(p);
+      setLive(l);
+      setLoadingPlans(false);
+      if (!p.some((x) => x.id === 'yearly')) setSelectedPlan(p[0]?.id ?? 'yearly');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const plan = plans.find((p) => p.id === selectedPlan) ?? plans[0];
+
+  /**
+   * Trial policy: 5 days, tied to the Supabase account, never repeatable. The trial is granted
+   * server-side (start_trial RPC) — not by the store — so it cannot be restarted by reinstalling,
+   * switching devices, or using a different Apple/Google account.
+   */
+  const canStartTrial = configured && !trialUsed && premiumSource === null;
+  const onTrial = premiumSource === 'trial';
+
+  const cta = canStartTrial
+    ? `Start ${TRIAL_DAYS}‑Day Free Trial`
+    : plan.id === 'lifetime'
+      ? `Get Lifetime Access · ${plan.price}`
+      : `Subscribe · ${plan.price}${plan.period}`;
+  const subline = canStartTrial
+    ? `No payment now. Then ${plan.price}${plan.period} if you subscribe. One trial per account.`
+    : onTrial
+      ? `Your free trial ends in ${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'}. Subscribe to keep Pro.`
+      : plan.id === 'lifetime'
+        ? 'One-time payment. No subscription.'
+        : trialUsed
+          ? 'Your free trial has been used. Cancel anytime.'
+          : 'Cancel anytime.';
+
+  const onContinue = async () => {
+    if (busy) return;
+    if (canStartTrial) {
+      setBusy('trial');
+      try {
+        const { startedNow } = await startTrial();
+        if (startedNow) {
+          notify('Trial started', `You have Findr Pro for the next ${TRIAL_DAYS} days.`);
+          router.back();
+        } else {
+          notify('Trial already used', 'This account has already had its free trial. Choose a plan to continue with Pro.');
+        }
+      } catch (e) {
+        notify('Could not start trial', e instanceof Error ? e.message : 'Please try again.');
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
+    if (!live || !plan.pkg) {
+      notify('Purchases unavailable', purchasesAvailable() ? 'The store could not be reached. Please try again later.' : 'In-app purchases need a development or store build (not Expo Go / web).');
+      return;
+    }
+    setBusy('purchase');
+    const result = await purchase(plan);
+    setBusy(null);
+    if (result.status === 'purchased') {
+      applyCustomerInfo(result.info);
+      router.back();
+    } else if (result.status === 'error') {
+      notify('Purchase failed', result.message);
+    }
+  };
+
+  const onRestore = async () => {
+    if (busy) return;
+    setBusy('restore');
+    const result = await restore();
+    setBusy(null);
+    if (result.status === 'purchased') {
+      applyCustomerInfo(result.info);
+      const active = Object.keys(result.info.entitlements.active).length > 0;
+      notify(active ? 'Purchases restored' : 'Nothing to restore', active ? 'Your Findr Pro access is back.' : 'No previous purchases were found for this account.');
+      if (active) router.back();
+    } else if (result.status === 'error') {
+      notify('Restore failed', result.message);
+    }
   };
 
   return (
@@ -50,9 +143,9 @@ export default function PaywallScreen() {
           <IconButton onPress={() => router.back()} style={{ marginLeft: -8 }} accessibilityLabel="Close">
             <Ionicons name="close" size={24} color="#fff" />
           </IconButton>
-          <Pressable hitSlop={8} onPress={() => router.back()}>
+          <Pressable hitSlop={8} onPress={onRestore} disabled={!!busy} accessibilityRole="button" accessibilityLabel="Restore purchases">
             <Txt size={12} weight="semibold" color="rgba(255,255,255,0.9)">
-              Restore
+              {busy === 'restore' ? 'Restoring…' : 'Restore'}
             </Txt>
           </Pressable>
         </View>
@@ -97,9 +190,17 @@ export default function PaywallScreen() {
         </View>
 
         {/* Plans */}
-        <Txt weight="semibold" size={12} style={{ marginTop: 22, marginBottom: 10 }}>
-          Choose your plan
-        </Txt>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 22, marginBottom: 10 }}>
+          <Txt weight="semibold" size={12} style={{ flex: 1 }}>
+            Choose your plan
+          </Txt>
+          {loadingPlans ? <ActivityIndicator size="small" color={colors.primary} /> : null}
+          {!loadingPlans && !live ? (
+            <Txt size={10} color={colors.textMuted}>
+              Prices load from the store
+            </Txt>
+          ) : null}
+        </View>
         <View style={{ gap: 10 }}>
           {plans.map((p) => (
             <PlanOption key={p.id} plan={p} active={p.id === selectedPlan} onPress={() => setSelectedPlan(p.id)} />
@@ -107,8 +208,13 @@ export default function PaywallScreen() {
         </View>
 
         <View style={{ height: 22 }} />
-        <Button title={cta} onPress={onContinue} icon={<Ionicons name="lock-closed" size={15} color="#fff" />} />
-        <Txt size={11} color={colors.textMuted} center style={{ marginTop: 10 }}>
+        <Button
+          title={busy === 'trial' ? 'Starting trial…' : busy === 'purchase' ? 'Processing…' : cta}
+          onPress={onContinue}
+          disabled={!!busy || premiumSource === 'subscription'}
+          icon={<Ionicons name={canStartTrial ? 'gift' : 'lock-closed'} size={15} color="#fff" />}
+        />
+        <Txt size={11} color={colors.textMuted} center style={{ marginTop: 10 }} lineHeight={16}>
           {subline}
         </Txt>
 
@@ -132,7 +238,7 @@ export default function PaywallScreen() {
   );
 }
 
-function PlanOption({ plan, active, onPress }: { plan: (typeof plans)[number]; active: boolean; onPress: () => void }) {
+function PlanOption({ plan, active, onPress }: { plan: Plan; active: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}

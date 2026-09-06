@@ -1,8 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Screen } from '@/components/Screen';
-import { useApp } from '@/store/AppStore';
 import { Button, Txt } from '@/components/ui';
 import { CarIllustration, FindrLogoMark, PinGlyph, Skyline } from '@/icons/Brand';
 import { colors } from '@/theme';
@@ -10,11 +9,8 @@ import { colors } from '@/theme';
 /** 1. Onboarding / Welcome */
 export default function WelcomeScreen() {
   const router = useRouter();
-  const { completeOnboarding, hasOnboarded } = useApp();
-
-  // Returning users skip Welcome/Onboarding entirely (the flag is persisted in AsyncStorage
-  // and cleared by Sign out).
-  if (hasOnboarded) return <Redirect href="/(tabs)/home" />;
+  // Signed-in users never see this screen: the root layout's route guards send them to
+  // Onboarding or Home. Every user must authenticate — there is no guest mode.
 
   return (
     <Screen scroll={false}>
@@ -44,13 +40,10 @@ export default function WelcomeScreen() {
       <View style={styles.bottom}>
         <Button title="Get Started" onPress={() => router.push('/sign-in')} />
         <Button
-          title="Explore the App"
+          title="I already have an account"
           variant="ghost"
           size="md"
-          onPress={() => {
-            completeOnboarding();
-            router.replace('/(tabs)/home');
-          }}
+          onPress={() => router.push('/sign-in')}
           textStyle={{ fontSize: 13 }}
           style={{ marginTop: 6 }}
         />

@@ -12,10 +12,10 @@ const PREFIX = `findr.v${STORAGE_VERSION}.`;
 export const KEYS = {
   spots: `${PREFIX}spots`,
   settings: `${PREFIX}settings`,
-  user: `${PREFIX}user`,
-  onboarding: `${PREFIX}onboarding`,
-  hasOnboarded: `${PREFIX}hasOnboarded`,
+  stats: `${PREFIX}stats`,
   currentSpotId: `${PREFIX}currentSpotId`,
+  /** Last known server profile (name, onboarding, trial) so routing works offline. */
+  profileCache: `${PREFIX}profileCache`,
 } as const;
 
 export type StorageKey = (typeof KEYS)[keyof typeof KEYS];

@@ -119,6 +119,7 @@ export function IconButton({
   size = 40,
   bg = 'transparent',
   accessibilityLabel,
+  disabled = false,
 }: {
   children: React.ReactNode;
   onPress?: () => void;
@@ -126,16 +127,19 @@ export function IconButton({
   size?: number;
   bg?: string;
   accessibilityLabel?: string;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         { width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' },
-        pressed && { opacity: 0.7 },
+        (pressed || disabled) && { opacity: 0.7 },
         style,
       ]}
     >

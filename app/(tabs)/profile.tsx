@@ -7,41 +7,48 @@ import { Screen } from '@/components/Screen';
 import { TabBar } from '@/components/TabBar';
 import { Card, Divider, Row, Txt } from '@/components/ui';
 import { useApp } from '@/store/AppStore';
+import { useAuth } from '@/store/AuthStore';
 import { colors } from '@/theme';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const defaultAvatar = require('../../assets/images/avatar.png');
 
 /** 10. Profile */
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, isPro } = useApp();
+  const { stats } = useApp();
+  const { displayName, identity, avatarUrl, isPremium, premiumSource, trialDaysLeft } = useAuth();
+  const isPro = isPremium;
+  const fullName = [displayName.firstName, displayName.lastName].filter(Boolean).join(' ') || 'Findr user';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Screen withTabBar padded={false} lightStatusBar noTopInset>
         <View style={[styles.hero, { paddingTop: insets.top + 12 }]}>
           <View style={styles.avatarRing}>
-            <Image source={user.avatar} style={styles.avatar} accessibilityLabel={`${user.firstName} ${user.lastName}`} />
+            <Image source={avatarUrl ? { uri: avatarUrl } : defaultAvatar} style={styles.avatar} accessibilityLabel={fullName} />
           </View>
           <Txt weight="bold" size={16} color="#fff" style={{ marginTop: 10 }}>
-            {user.firstName} {user.lastName}
+            {fullName}
           </Txt>
           <Txt size={11} color="rgba(255,255,255,0.85)" style={{ marginTop: 3 }}>
-            {user.email}
+            {identity}
           </Txt>
           {isPro ? (
             <View style={styles.proBadge}>
               <Ionicons name="sparkles" size={11} color={colors.primary} />
               <Txt size={10} weight="bold" color={colors.primary} style={{ marginLeft: 4 }}>
-                PRO
+                {premiumSource === 'trial' ? `PRO TRIAL · ${trialDaysLeft}D LEFT` : 'PRO'}
               </Txt>
             </View>
           ) : null}
         </View>
 
         <View style={styles.stats}>
-          <Stat value={user.stats.spotsSaved} label="Spots Saved" />
-          <Stat value={user.stats.favorites} label="Favorites" />
-          <Stat value={user.stats.trips} label="Trips" />
+          <Stat value={stats.spotsSaved} label="Spots Saved" />
+          <Stat value={stats.favorites} label="Favorites" />
+          <Stat value={stats.trips} label="Trips" />
         </View>
         <Divider style={{ marginHorizontal: 20 }} />
 

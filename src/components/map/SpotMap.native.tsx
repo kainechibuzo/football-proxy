@@ -14,10 +14,12 @@ import { OSM_ATTRIBUTION, OSM_MAX_ZOOM, OSM_TILE_URL, type SpotMapProps } from '
  * needed for the tile overlay path) and draws OpenStreetMap raster tiles on top with
  * `shouldReplaceMapContent`, so the underlying provider's own tiles are never requested.
  */
-export function SpotMap({ spot, user, routeStyle = 'solid', bottomPadding = 0, topPadding = 0, style, onReady }: SpotMapProps) {
+export function SpotMap({ spot, user, waypoints = [], routeStyle = 'solid', bottomPadding = 0, topPadding = 0, style, onReady }: SpotMapProps) {
   const mapRef = useRef<MapView>(null);
 
-  const points = useMemo(() => [spot, user].filter((p): p is NonNullable<typeof p> => !!p), [spot, user]);
+  const points = useMemo(() => [spot, user, ...waypoints].filter((p): p is NonNullable<typeof p> => !!p), [spot, user, waypoints]);
+  // Polyline order: you → most recent checkpoint → … → car.
+  const path = useMemo(() => (spot && user ? [user, ...waypoints, spot] : []), [spot, user, waypoints]);
 
   const initialRegion = useMemo<Region>(() => {
     if (points.length === 0) {
@@ -69,9 +71,9 @@ export function SpotMap({ spot, user, routeStyle = 'solid', bottomPadding = 0, t
       >
         <UrlTile urlTemplate={OSM_TILE_URL} maximumZ={OSM_MAX_ZOOM} shouldReplaceMapContent tileSize={256} zIndex={-1} />
 
-        {spot && user ? (
+        {path.length >= 2 ? (
           <Polyline
-            coordinates={[user, spot]}
+            coordinates={path}
             strokeColor={colors.primary}
             strokeWidth={routeStyle === 'dashed' ? 4 : 5}
             lineDashPattern={routeStyle === 'dashed' ? [10, 8] : undefined}
@@ -86,6 +88,16 @@ export function SpotMap({ spot, user, routeStyle = 'solid', bottomPadding = 0, t
             </View>
           </Marker>
         ) : null}
+
+        {waypoints.map((w, i) => (
+          <Marker key={`${w.latitude},${w.longitude}`} coordinate={w} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} title={`Checkpoint ${waypoints.length - i}`}>
+            <View style={styles.checkpoint}>
+              <Txt size={10} weight="bold" color="#fff">
+                {waypoints.length - i}
+              </Txt>
+            </View>
+          </Marker>
+        ))}
 
         {spot ? (
           <Marker coordinate={spot} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false} title="Your car">
@@ -127,6 +139,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderWidth: 3,
     borderColor: '#fff',
+  },
+  checkpoint: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.accent,
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   carMarker: { alignItems: 'center' },
   carStem: {
